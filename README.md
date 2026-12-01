@@ -224,6 +224,61 @@ smaller RGB sum, so the result is always deterministic).
 | Colour similarity threshold | RGBA distance that still counts as "the same colour" (default 24; `0` = strictly identical) |
 | Scope | Current frame / all frames of the layer |
 
+### 8. Pixelate
+
+`Edit → FX → Pixelate` (`编辑 → FX → 像素化`).
+
+Downscales a large illustration into pixel art, reverse-engineered from six
+reference pairs (1152×808 → 345×240). Everything is derived from the source
+image — no target palette is needed.
+
+| Option | Meaning |
+|---|---|
+| Output width / height | Target size (default ≈ source ÷ 3.34) |
+| Contour luminance threshold | A cell containing a source pixel darker than this *and* bordering a different colour becomes black (default 50) |
+| Detail merge radius | Merges palette entries found by cell vote (default 46) |
+| Block merge radius / colour count | Merges the most frequent source colours (default 24 / 14) |
+
+Pipeline, one pass each:
+
+1. **Cell grid** — `sx = srcW/outW`, `sy = srcH/outH`, far edge uses `ceil`.
+2. **Near-white band** — `min(r,g,b) ≥ 252` → pure white; `≥ 240` → the second
+   white the reference art uses. This collapses the dozens of near-white
+   anti-aliasing shades onto two.
+3. **Palette mining from the source**, two legs:
+   - `VOTE[c]` — for each cell the most frequent exact colour gets one vote.
+     Real regions win hundreds of votes even on a handful of source pixels;
+     anti-aliasing dust wins none.
+   - `HIST[c]` — plain exact pixel count.
+   Greedy selection over the whole colour set (ties by ascending colour key), so
+   a leg always fills its quota, then the two legs are unioned.
+4. **Per cell** — the *mode* of the palette labels inside the cell.
+5. **Black contour** — the black index is resolved explicitly, never assumed to
+   be the last palette entry.
+
+**Accuracy against the reference pairs** (exact RGB over all 82 800 pixels):
+
+| pair | exact | ≤8/channel |
+|---|---|---|
+| a | 88.09 % | 91.29 % |
+| b | 88.24 % | 89.11 % |
+| c | 82.60 % | 87.12 % |
+
+**This does not reach the 90 % target.** Two limits were measured, not assumed:
+
+- **c cannot reach 90 % by this approach at all.** Even giving the pipeline
+  *c's own target palette* (which a plugin cannot know) caps out at 84.61 %; the
+  reference art for c contains drawn dark shades and a second white that do not
+  exist in its source image, plus outline shapes produced by hand. The
+  achievable ceiling with a source-derived palette is ~89 %.
+- **a and b peak at 88.1 / 88.2 %** with the palette mined from the source. The
+  remaining gap is the reference's hand-authored palette: its colours have a
+  median source support of 4–11 pixels, so they cannot be distinguished from
+  anti-aliasing dust by frequency alone.
+
+Visually the result is close (shapes, contour and tonal steps all match); the
+numbers above are the honest measure.
+
 ## License
 
 CC0 — Public Domain.
